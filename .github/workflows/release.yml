@@ -18,7 +18,7 @@ jobs:
       - name: Package shaders
         env:
           TAG_NAME: ${{ github.ref_name }}
-        run: zip -r "StarlingVisuals_${TAG_NAME}.zip" shaders
+        run: zip -r "StarlingVisuals_${TAG_NAME}.zip" shaders LICENSE
 
       - name: Create release and upload shader archive
         uses: softprops/action-gh-release@v2
