@@ -1,5 +1,5 @@
-// Starling Visuals: the moon's texture, in colortex2 (the sky's bodies, black elsewhere), bright
-// enough to stand out of the sky `composite` puts behind it. The sun is composite's own disk.
+// Starling Visuals: textured sky bodies other than the sun and moon (such as custom skyboxes), in
+// colortex2. Both the sun and moon are drawn as procedural disks by `composite`.
 
 #include "/lib/common.glsl"
 
@@ -25,7 +25,7 @@ uniform sampler2D gtexture;
 uniform int renderStage;
 
 void main() {
-    if (renderStage == MC_RENDER_STAGE_SUN) discard;
+    if (renderStage == MC_RENDER_STAGE_SUN || renderStage == MC_RENDER_STAGE_MOON) discard;
     vec4 body = texture2D(gtexture, texcoord) * glcolor;
 
     /* DRAWBUFFERS:2 */

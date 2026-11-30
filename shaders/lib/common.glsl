@@ -55,9 +55,10 @@ vec3 skyRadiance(vec3 d, vec3 s) {
     vec3 rim = mix(vec3(0.006, 0.008, 0.016), vec3(0.30, 0.46, 0.78) * (1.0 - 0.4 * lowSun), day);
     vec3 color = mix(zenith, rim, horizon);
     float toward = max(dot(d, s), 0.0);
-    // A low sun warms the horizon around it; a halo surrounds it all day.
+    // A low sun warms the horizon around it; a halo surrounds both the sun and the moon.
     color += vec3(1.0, 0.38, 0.10) * lowSun * day * pow(toward, 4.0) * horizon * 2.2;
     color += sunlight(s) * (0.5 / SUN_STRENGTH) * pow(toward, 32.0);
+    color += moonlight(s) * 1.2 * pow(max(dot(d, -s), 0.0), 32.0);
     // Under the horizon, hazy land as far as the horizon's colour, darker looking further down.
     color *= mix(1.0, 0.5, smoothstep(0.1, 0.7, -d.y));
     color = mix(color, vec3(luma(color) * 0.8), rainStrength * 0.85);

@@ -71,9 +71,11 @@ void main() {
         color = toLinear(fogColor);
         sky = 0.0;
 #else
-        // A round sun, soft at its rim (the bloom makes its glow), and the moon and stars.
-        float disk = smoothstep(0.99895, 0.99935, dot(dir, s)) * (1.0 - rainStrength);
-        color = skyRadiance(dir, s) + sunlight(s) * disk * 8.0 + texture2D(colortex2, texcoord).rgb;
+        // Round sun and moon disks, soft at their rims (the bloom makes their glow), and the stars.
+        float sunDisk = smoothstep(0.99895, 0.99935, dot(dir, s)) * (1.0 - rainStrength);
+        float moonDisk = smoothstep(0.99895, 0.99935, dot(dir, -s)) * (1.0 - rainStrength);
+        vec3 moonColor = vec3(1.8, 2.0, 2.4) * smoothstep(0.04, -0.06, s.y);
+        color = skyRadiance(dir, s) + sunlight(s) * sunDisk * 8.0 + moonColor * moonDisk + texture2D(colortex2, texcoord).rgb;
         if (isEyeInWater == 1) color = vec3(0.02, 0.11, 0.15) * (0.15 + 0.85 * daylight(s));
 #endif
     } else {
