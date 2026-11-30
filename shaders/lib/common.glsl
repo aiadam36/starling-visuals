@@ -12,7 +12,7 @@ uniform float nightVision;
 uniform int isEyeInWater;
 
 vec3 toLinear(vec3 c) {
-    return pow(c, vec3(2.2));
+    return pow(max(c, vec3(1e-5)), vec3(2.2));
 }
 
 float luma(vec3 c) {

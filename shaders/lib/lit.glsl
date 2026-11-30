@@ -168,7 +168,14 @@ float sunReaches() {
 }
 
 vec4 litFragment() {
-    vec4 albedo = texture2D(gtexture, texcoord) * glcolor;
+    vec4 tex = texture2D(gtexture, texcoord);
+    #ifdef CLOUDS
+        // Vanilla glcolor bakes its own night darkening into clouds, which would double-darken
+        // them on top of fill + key lighting.
+        vec4 albedo = vec4(tex.rgb, tex.a * glcolor.a);
+    #else
+        vec4 albedo = tex * glcolor;
+    #endif
     if (albedo.a < 0.1) discard;
     #ifdef ENTITIES
         albedo.rgb = mix(albedo.rgb, entityColor.rgb, entityColor.a);

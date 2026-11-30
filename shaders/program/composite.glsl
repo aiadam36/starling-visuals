@@ -7,7 +7,7 @@
 
 /*
 const int colortex0Format = RGBA16F;
-const int colortex1Format = R8;
+const int colortex1Format = RGBA8;
 const bool colortex1Clear = true;
 const int colortex2Format = RGBA16F;
 const bool colortex2Clear = true;
@@ -60,6 +60,14 @@ vec3 hazeLight(vec3 d, vec3 s) {
     return skyRadiance(level, s) * mix(0.05, 1.0, eyeSky * eyeSky);
 }
 
+// The Overworld sky along `dir` with the sun, moon, and colortex2 bodies (stars).
+vec3 overworldSky(vec3 dir, vec3 s) {
+    float sunDisk = smoothstep(0.99895, 0.99935, dot(dir, s)) * (1.0 - rainStrength);
+    float moonDisk = smoothstep(0.99895, 0.99935, dot(dir, -s)) * (1.0 - rainStrength);
+    vec3 moonColor = vec3(1.8, 2.0, 2.4) * smoothstep(0.04, -0.06, s.y);
+    return skyRadiance(dir, s) + sunlight(s) * sunDisk * 8.0 + moonColor * moonDisk + texture2D(colortex2, texcoord).rgb;
+}
+
 void main() {
     vec3 color = texture2D(colortex0, texcoord).rgb;
     float depth = texture2D(depthtex0, texcoord).r;
@@ -74,11 +82,7 @@ void main() {
         color = toLinear(fogColor);
         sky = 0.0;
 #else
-        // Round sun and moon disks, soft at their rims (the bloom makes their glow), and the stars.
-        float sunDisk = smoothstep(0.99895, 0.99935, dot(dir, s)) * (1.0 - rainStrength);
-        float moonDisk = smoothstep(0.99895, 0.99935, dot(dir, -s)) * (1.0 - rainStrength);
-        vec3 moonColor = vec3(1.8, 2.0, 2.4) * smoothstep(0.04, -0.06, s.y);
-        color = skyRadiance(dir, s) + sunlight(s) * sunDisk * 8.0 + moonColor * moonDisk + texture2D(colortex2, texcoord).rgb;
+        color = overworldSky(dir, s);
         if (isEyeInWater == 1) color = vec3(0.02, 0.11, 0.15) * (0.15 + 0.85 * daylight(s));
 #endif
     } else {
@@ -100,15 +104,20 @@ void main() {
             color = mix(color, toLinear(fogColor), haze);
             sky = 0.0;
 #else
-            bool isCloud = texture2D(colortex1, texcoord).r > 0.01;
+            float cloudAlpha = texture2D(colortex1, texcoord).r;
             float haze = 1.0 - exp(-hazeDepth(rel, cameraPosition.y, s));
             color = mix(color, hazeLight(dir, s), haze);
-            // The world's edge fades into the sky behind it; clouds reach much farther than chunks.
-            float fadeStart = isCloud ? max(far * 2.0, 256.0) : far * 0.7;
-            float fadeEnd = isCloud ? max(far * 3.5, 448.0) : far;
-            float edge = smoothstep(fadeStart, fadeEnd, length(rel.xz));
-            color = mix(color, skyRadiance(dir, s), edge);
-            sky = edge * edge;
+            if (cloudAlpha > 0.01) {
+                float edge = smoothstep(max(far * 2.0, 256.0), max(far * 3.5, 448.0), length(rel.xz));
+                float cloudVis = cloudAlpha * (1.0 - edge);
+                color = mix(overworldSky(dir, s), color, cloudVis);
+                sky = 1.0 - cloudVis;
+            } else {
+                // The world's edge fades into the sky behind it.
+                float edge = smoothstep(far * 0.7, far, length(rel.xz));
+                color = mix(color, skyRadiance(dir, s), edge);
+                sky = edge * edge;
+            }
 #endif
         }
     }
