@@ -3,4 +3,4 @@
 #define VERTEX_SHADER
 #define CLOUDS
 
-#include "/program/lit.glsl"
+#include "/program/clouds.glsl"

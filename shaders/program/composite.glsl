@@ -7,6 +7,8 @@
 
 /*
 const int colortex0Format = RGBA16F;
+const int colortex1Format = R8;
+const bool colortex1Clear = true;
 const int colortex2Format = RGBA16F;
 const bool colortex2Clear = true;
 */
@@ -27,6 +29,7 @@ void main() {
 noperspective in vec2 texcoord;
 
 uniform sampler2D colortex0;
+uniform sampler2D colortex1;
 uniform sampler2D colortex2;
 uniform sampler2D depthtex0;
 uniform mat4 gbufferProjectionInverse;
@@ -97,10 +100,13 @@ void main() {
             color = mix(color, toLinear(fogColor), haze);
             sky = 0.0;
 #else
+            bool isCloud = texture2D(colortex1, texcoord).r > 0.01;
             float haze = 1.0 - exp(-hazeDepth(rel, cameraPosition.y, s));
             color = mix(color, hazeLight(dir, s), haze);
-            // The world's edge fades into the sky behind it.
-            float edge = smoothstep(far * 0.7, far, length(rel.xz));
+            // The world's edge fades into the sky behind it; clouds reach much farther than chunks.
+            float fadeStart = isCloud ? max(far * 2.0, 256.0) : far * 0.7;
+            float fadeEnd = isCloud ? max(far * 3.5, 448.0) : far;
+            float edge = smoothstep(fadeStart, fadeEnd, length(rel.xz));
             color = mix(color, skyRadiance(dir, s), edge);
             sky = edge * edge;
 #endif
