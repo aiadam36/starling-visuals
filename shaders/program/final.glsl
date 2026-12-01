@@ -4,13 +4,40 @@
 
 #include "/lib/common.glsl"
 
+uniform mat4 gbufferProjection;
+uniform float viewWidth;
+uniform float viewHeight;
+
 #ifdef VERTEX_SHADER
 
 noperspective out vec2 texcoord;
+flat out float vLodBase;
+flat out vec2 vInvViewSize;
+#if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+flat out vec2 vLightUv;
+flat out vec3 vLightViewDir;
+flat out vec3 vRayColor;
+#endif
 
 void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     gl_Position = ftransform();
+    vLodBase = log2(viewHeight / 540.0);
+    vInvViewSize = 1.0 / vec2(viewWidth, viewHeight);
+#if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+    vec4 clip = gbufferProjection * vec4(shadowLightPosition, 1.0);
+    vLightViewDir = normalize(shadowLightPosition);
+    if (clip.w > 0.0) {
+        vLightUv = clip.xy / clip.w * 0.5 + 0.5;
+        vec3 s = sunDir();
+        float lowSun = 1.0 - smoothstep(0.0, 0.35, abs(s.y));
+        float air = 0.25 + 0.75 * lowSun + rainStrength;
+        vRayColor = (sunlight(s) + moonlight(s) * 3.0) * air * GODRAYS_STRENGTH * 0.6;
+    } else {
+        vLightUv = vec2(0.0);
+        vRayColor = vec3(0.0);
+    }
+#endif
 }
 
 #endif
@@ -22,17 +49,21 @@ const bool colortex0MipmapEnabled = true;
 #endif
 
 noperspective in vec2 texcoord;
+flat in float vLodBase;
+flat in vec2 vInvViewSize;
+#if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+flat in vec2 vLightUv;
+flat in vec3 vLightViewDir;
+flat in vec3 vRayColor;
+#endif
 
 uniform sampler2D colortex0;
-uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
-uniform float viewWidth;
-uniform float viewHeight;
 
 // The mip level that blurs as much as level `level` would on a screen 540 pixels high, so that
 // the glow keeps its size whatever the resolution.
 float screenLod(float level) {
-    return max(level + log2(viewHeight / 540.0), 0.0);
+    return max(level + vLodBase, 0.0);
 }
 
 // The scene blurred over a few sizes, each read from its mip level four times around the pixel
@@ -41,7 +72,7 @@ vec3 bloomAt(vec2 uv) {
     vec3 sum = vec3(0.0);
     for (int i = 1; i <= 5; i++) {
         float lod = screenLod(float(i));
-        vec2 texel = exp2(lod) / vec2(viewWidth, viewHeight);
+        vec2 texel = exp2(lod) * vInvViewSize;
         sum += textureLod(colortex0, uv + texel * vec2(0.7, 0.7), lod).rgb
             + textureLod(colortex0, uv + texel * vec2(-0.7, 0.7), lod).rgb
             + textureLod(colortex0, uv + texel * vec2(0.7, -0.7), lod).rgb
@@ -50,20 +81,19 @@ vec3 bloomAt(vec2 uv) {
     return sum / 20.0;
 }
 
+#if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
 // The light scattered toward the eye along this pixel's ray by the air between it and the sun or
 // moon: how much sky shows on the way to it on screen, in the light's colour, strongest looking
 // toward it and when it is low.
 vec3 raysAt(vec2 uv) {
-    vec4 clip = gbufferProjection * vec4(shadowLightPosition, 1.0);
-    if (clip.w <= 0.0) return vec3(0.0);
-    vec2 light = clip.xy / clip.w * 0.5 + 0.5;
+    if (dot(vRayColor, vec3(1.0)) <= 0.0) return vec3(0.0);
     vec4 view = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
-    float toward = max(dot(normalize(view.xyz), normalize(shadowLightPosition)), 0.0);
+    float toward = max(dot(normalize(view.xyz), vLightViewDir), 0.0);
     float forward = pow(toward, 8.0);
     if (forward < 0.002) return vec3(0.0);
 
     float lod = screenLod(2.0);
-    vec2 step = (light - uv) / float(GODRAYS_SAMPLES);
+    vec2 step = (vLightUv - uv) / float(GODRAYS_SAMPLES);
     // A different start for neighbouring pixels: the samples' bands become a fine grain.
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec2 p = uv + step * dither;
@@ -79,11 +109,9 @@ vec3 raysAt(vec2 uv) {
     }
     open /= total;
 
-    vec3 s = sunDir();
-    float lowSun = 1.0 - smoothstep(0.0, 0.35, abs(s.y));
-    float air = 0.25 + 0.75 * lowSun + rainStrength;
-    return (sunlight(s) + moonlight(s) * 3.0) * open * forward * air * GODRAYS_STRENGTH * 0.6;
+    return vRayColor * open * forward;
 }
+#endif
 
 void main() {
     vec3 color = texture2D(colortex0, texcoord).rgb;

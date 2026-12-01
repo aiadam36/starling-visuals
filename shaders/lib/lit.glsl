@@ -24,6 +24,9 @@ out vec3 shadowClip;
 out vec3 rel;
 out vec3 normal;
 out float skyLevel;
+flat out vec3 wSunDir;
+flat out vec3 wKeyDir;
+flat out vec3 wSunCol;
 #endif
 
 attribute vec4 mc_Entity;
@@ -74,8 +77,18 @@ void litVertex() {
         wrap = 1.0;
     #endif
 
-    fill = fillLightAt(n, levels) * unshade;
-    key = keyLightAt(n, wrap) * unshade;
+    #if defined(STARLING_NETHER) || defined(STARLING_END)
+        vec3 s = vec3(0.0);
+        vec3 keyDir = vec3(0.0);
+        SkyState st = SkyState(s, vec3(0.0), vec3(0.0), 0.0, 0.0, vec3(0.0), vec3(0.0));
+    #else
+        vec3 s = sunDir();
+        vec3 keyDir = keyLightDir();
+        SkyState st = makeSkyState(s);
+    #endif
+
+    fill = fillLightAt(n, levels, st) * unshade;
+    key = keyLightAt(n, wrap, keyDir, st) * unshade;
     #ifdef CLOUDS
         // Their texture is white; the cloud itself sends back about half the light.
         fill *= 0.55;
@@ -86,13 +99,16 @@ void litVertex() {
         // Off the surface a little, along its normal (toward the light for plants, whose normals
         // point anywhere), so that it doesn't shadow itself; further with distance, where the
         // map's texels are bigger.
-        vec3 off = mix(n, keyLightDir(), wrap) * (0.03 + length(at) * 0.004);
+        vec3 off = mix(n, keyDir, wrap) * (0.03 + length(at) * 0.004);
         shadowClip = (shadowProjection * (shadowModelView * vec4(at + off, 1.0))).xyz;
     #endif
     #ifdef WATER
         rel = at;
         normal = n;
         skyLevel = levels.y;
+        wSunDir = s;
+        wKeyDir = keyDir;
+        wSunCol = st.sunCol;
     #endif
 }
 
@@ -113,6 +129,9 @@ in vec3 shadowClip;
 in vec3 rel;
 in vec3 normal;
 in float skyLevel;
+flat in vec3 wSunDir;
+flat in vec3 wKeyDir;
+flat in vec3 wSunCol;
 #endif
 
 uniform sampler2D gtexture;
@@ -187,7 +206,6 @@ vec4 litFragment() {
 
     #ifdef WATER
         if (material == 10001) {
-            vec3 s = sunDir();
             vec3 n = normalize(normal);
             vec3 view = normalize(rel);
             // Its open surface moves with waves; the sides of falling water stay flat.
@@ -195,15 +213,15 @@ vec4 litFragment() {
             vec3 mirrored = reflect(view, n);
             mirrored.y = abs(mirrored.y);
             float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 5.0);
-            vec3 reflected = skyRadiance(mirrored, s) * skyLevel;
-            float glint = pow(clamp(dot(mirrored, keyLightDir()), 0.0, 1.0), 600.0);
+            vec3 reflected = skyRadiance(mirrored, wSunDir) * skyLevel;
+            float glint = pow(clamp(dot(mirrored, wKeyDir), 0.0, 1.0), 600.0);
             // How much water the eye looks through to the bottom (the depth without water): clear
             // where shallow, its own colour where deep.
             float bottom = texture2D(depthtex1, gl_FragCoord.xy / vec2(viewWidth, viewHeight)).r;
             vec4 under = gbufferProjectionInverse * vec4(vec3(gl_FragCoord.xy / vec2(viewWidth, viewHeight), bottom) * 2.0 - 1.0, 1.0);
             float through = bottom >= 1.0 ? 64.0 : max(length(under.xyz / under.w) - length(rel), 0.0);
             float body = clamp(1.0 - exp(-through * 0.35), 0.12, 0.92);
-            color = mix(color * 0.45, reflected, fresnel) + sunlight(s) * glint * 6.0 * sun;
+            color = mix(color * 0.45, reflected, fresnel) + wSunCol * glint * 6.0 * sun;
             alpha = mix(body, 1.0, fresnel);
         }
     #endif

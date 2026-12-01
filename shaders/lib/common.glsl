@@ -44,25 +44,49 @@ vec3 moonlight(vec3 s) {
     return vec3(0.035, 0.05, 0.09) * smoothstep(0.0, -0.10, s.y) * (1.0 - rainStrength * 0.6);
 }
 
-// The sky's radiance along a world-space direction `d`, the sun at `s`.
-vec3 skyRadiance(vec3 d, vec3 s) {
-    float day = daylight(s);
-    float lowSun = 1.0 - smoothstep(0.0, 0.4, abs(s.y));
+// Precomputed per-frame sky/sun parameters so fragment and vertex loops do not repeat them.
+struct SkyState {
+    vec3 s;
+    vec3 sunCol;
+    vec3 moonCol;
+    float day;
+    float lowSun;
+    vec3 zenith;
+    vec3 rim;
+};
+
+SkyState makeSkyState(vec3 s) {
+    SkyState st;
+    st.s = s;
+    st.sunCol = sunlight(s);
+    st.moonCol = moonlight(s);
+    st.day = daylight(s);
+    st.lowSun = 1.0 - smoothstep(0.0, 0.4, abs(s.y));
+    st.zenith = mix(vec3(0.002, 0.004, 0.010), vec3(0.045, 0.13, 0.48), st.day);
+    // With the sun low, the long way through the air takes the blue out of the horizon too.
+    st.rim = mix(vec3(0.006, 0.008, 0.016), vec3(0.30, 0.46, 0.78) * (1.0 - 0.4 * st.lowSun), st.day);
+    return st;
+}
+
+// The sky's radiance along a world-space direction `d`, using precomputed `SkyState`.
+vec3 skyRadianceWith(vec3 d, SkyState st) {
     float up = clamp(d.y, 0.0, 1.0);
     float horizon = pow(1.0 - up, 5.0);
-    vec3 zenith = mix(vec3(0.002, 0.004, 0.010), vec3(0.045, 0.13, 0.48), day);
-    // With the sun low, the long way through the air takes the blue out of the horizon too.
-    vec3 rim = mix(vec3(0.006, 0.008, 0.016), vec3(0.30, 0.46, 0.78) * (1.0 - 0.4 * lowSun), day);
-    vec3 color = mix(zenith, rim, horizon);
-    float toward = max(dot(d, s), 0.0);
+    vec3 color = mix(st.zenith, st.rim, horizon);
+    float toward = max(dot(d, st.s), 0.0);
     // A low sun warms the horizon around it; a halo surrounds both the sun and the moon.
-    color += vec3(1.0, 0.38, 0.10) * lowSun * day * pow(toward, 4.0) * horizon * 2.2;
-    color += sunlight(s) * (0.5 / SUN_STRENGTH) * pow(toward, 32.0);
-    color += moonlight(s) * 1.2 * pow(max(dot(d, -s), 0.0), 32.0);
+    color += vec3(1.0, 0.38, 0.10) * st.lowSun * st.day * pow(toward, 4.0) * horizon * 2.2;
+    color += st.sunCol * (0.5 / SUN_STRENGTH) * pow(toward, 32.0);
+    color += st.moonCol * 1.2 * pow(max(dot(d, -st.s), 0.0), 32.0);
     // Under the horizon, hazy land as far as the horizon's colour, darker looking further down.
     color *= mix(1.0, 0.5, smoothstep(0.1, 0.7, -d.y));
     color = mix(color, vec3(luma(color) * 0.8), rainStrength * 0.85);
     return color * SKY_BRIGHTNESS;
+}
+
+// The sky's radiance along a world-space direction `d`, the sun at `s`.
+vec3 skyRadiance(vec3 d, vec3 s) {
+    return skyRadianceWith(d, makeSkyState(s));
 }
 
 // The game's lightmap coordinates (block, sky) as 0..1 light levels.
@@ -72,21 +96,20 @@ vec2 lightLevels(vec2 lm) {
 
 // The sun's or moon's light on a surface facing `n` (world space), before shadows. `wrap` lights
 // both sides of thin plants.
-vec3 keyLightAt(vec3 n, float wrap) {
+vec3 keyLightAt(vec3 n, float wrap, vec3 keyDir, SkyState st) {
 #if defined(STARLING_NETHER) || defined(STARLING_END)
     return vec3(0.0);
 #else
-    vec3 s = sunDir();
-    float facing = dot(n, keyLightDir());
+    float facing = dot(n, keyDir);
     float lit = mix(clamp(facing, 0.0, 1.0), abs(facing) * 0.6 + 0.4, wrap);
-    return (sunlight(s) + moonlight(s)) * lit;
+    return (st.sunCol + st.moonCol) * lit;
 #endif
 }
 
 // Everything else reaching it with light levels `levels`: the sky around (half its colour, the
 // rest grey), the warm light the sunlit ground sends back, torches, and a floor that keeps caves
 // readable.
-vec3 fillLightAt(vec3 n, vec2 levels) {
+vec3 fillLightAt(vec3 n, vec2 levels, SkyState st) {
     float block = levels.x;
     vec3 torch = vec3(1.0, 0.56, 0.26) * (pow(block, 4.0) * 1.8 + block * 0.08) * BLOCKLIGHT_STRENGTH;
 #if defined(STARLING_NETHER)
@@ -96,12 +119,11 @@ vec3 fillLightAt(vec3 n, vec2 levels) {
     vec3 floorLight = vec3(0.020, 0.016, 0.028) + nightVision * 0.3;
     return torch + floorLight;
 #else
-    vec3 s = sunDir();
     // The sky's light is about the average of the zenith and a horizon away from the sun, and
     // nearer white than either.
-    vec3 sky = 0.5 * (skyRadiance(vec3(0.0, 1.0, 0.0), s) + skyRadiance(normalize(vec3(-s.x, 0.1, -s.z)), s));
+    vec3 sky = 0.5 * (skyRadianceWith(vec3(0.0, 1.0, 0.0), st) + skyRadianceWith(normalize(vec3(-st.s.x, 0.1, -st.s.z)), st));
     vec3 ambient = mix(vec3(luma(sky)), sky, 0.4) * 1.6 * (0.75 + 0.25 * n.y);
-    vec3 bounce = sunlight(s) * max(s.y, 0.0) * 0.2 * (0.5 - 0.5 * n.y);
+    vec3 bounce = st.sunCol * max(st.s.y, 0.0) * 0.2 * (0.5 - 0.5 * n.y);
     float sky2 = levels.y * levels.y;
     vec3 floorLight = vec3(0.012, 0.013, 0.016) + nightVision * 0.3;
     return (ambient + bounce) * sky2 + torch + floorLight;
