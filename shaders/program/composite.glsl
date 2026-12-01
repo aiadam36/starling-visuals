@@ -35,6 +35,11 @@ uniform sampler2D depthtex0;
 uniform mat4 gbufferProjectionInverse;
 uniform vec3 cameraPosition;
 uniform ivec2 eyeBrightnessSmooth;
+#if defined(STARLING_NETHER) || defined(STARLING_END)
+uniform vec3 fogColor;
+uniform float fogStart;
+uniform float fogEnd;
+#endif
 
 // The haze is FOG_DENSITY thick at sea level and thins by e every FOG_HEIGHT blocks above it.
 const float FOG_FLOOR = 63.0;
@@ -99,8 +104,10 @@ void main() {
             color = mix(color, vec3(0.55, 0.62, 0.70), 1.0 - exp(-dist * 0.6));
         } else {
 #if defined(STARLING_NETHER) || defined(STARLING_END)
-            // Nether and End use vanilla's dimension fog colour and density.
-            float haze = 1.0 - exp(-max(fogDensity, 0.001) * dist);
+            // Nether and End use vanilla's dimension fog colour and range (fallback if unset).
+            float endDist = fogEnd > fogStart ? fogEnd : far;
+            float startDist = fogEnd > fogStart ? fogStart : far * 0.25;
+            float haze = smoothstep(startDist, endDist, dist);
             color = mix(color, toLinear(fogColor), haze);
             sky = 0.0;
 #else

@@ -5,7 +5,7 @@
 
 #include "/lib/common.glsl"
 
-#if defined SHADOWS && !defined CLOUDS
+#if defined SHADOWS && !defined CLOUDS && !defined STARLING_NETHER && !defined STARLING_END
     #define SHADOWED
 #endif
 

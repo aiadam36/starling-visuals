@@ -73,16 +73,29 @@ vec2 lightLevels(vec2 lm) {
 // The sun's or moon's light on a surface facing `n` (world space), before shadows. `wrap` lights
 // both sides of thin plants.
 vec3 keyLightAt(vec3 n, float wrap) {
+#if defined(STARLING_NETHER) || defined(STARLING_END)
+    return vec3(0.0);
+#else
     vec3 s = sunDir();
     float facing = dot(n, keyLightDir());
     float lit = mix(clamp(facing, 0.0, 1.0), abs(facing) * 0.6 + 0.4, wrap);
     return (sunlight(s) + moonlight(s)) * lit;
+#endif
 }
 
 // Everything else reaching it with light levels `levels`: the sky around (half its colour, the
 // rest grey), the warm light the sunlit ground sends back, torches, and a floor that keeps caves
 // readable.
 vec3 fillLightAt(vec3 n, vec2 levels) {
+    float block = levels.x;
+    vec3 torch = vec3(1.0, 0.56, 0.26) * (pow(block, 4.0) * 1.8 + block * 0.08) * BLOCKLIGHT_STRENGTH;
+#if defined(STARLING_NETHER)
+    vec3 floorLight = vec3(0.045, 0.018, 0.006) + nightVision * 0.3;
+    return torch + floorLight;
+#elif defined(STARLING_END)
+    vec3 floorLight = vec3(0.020, 0.016, 0.028) + nightVision * 0.3;
+    return torch + floorLight;
+#else
     vec3 s = sunDir();
     // The sky's light is about the average of the zenith and a horizon away from the sun, and
     // nearer white than either.
@@ -90,14 +103,9 @@ vec3 fillLightAt(vec3 n, vec2 levels) {
     vec3 ambient = mix(vec3(luma(sky)), sky, 0.4) * 1.6 * (0.75 + 0.25 * n.y);
     vec3 bounce = sunlight(s) * max(s.y, 0.0) * 0.2 * (0.5 - 0.5 * n.y);
     float sky2 = levels.y * levels.y;
-    float block = levels.x;
-    vec3 torch = vec3(1.0, 0.56, 0.26) * (pow(block, 4.0) * 1.8 + block * 0.08) * BLOCKLIGHT_STRENGTH;
-#if defined(STARLING_NETHER)
-    vec3 floorLight = vec3(0.045, 0.018, 0.006) + nightVision * 0.3;
-#else
     vec3 floorLight = vec3(0.012, 0.013, 0.016) + nightVision * 0.3;
-#endif
     return (ambient + bounce) * sky2 + torch + floorLight;
+#endif
 }
 
 // Without the shadow map (past its reach, or shadows off): where the sky can't see, the sun
