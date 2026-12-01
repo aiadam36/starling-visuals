@@ -20,10 +20,12 @@ flat out int material;
 #ifdef SHADOWED
 out vec3 shadowClip;
 #endif
+#if defined(WATER) || defined(SHADOWED)
+out float skyLevel;
+#endif
 #ifdef WATER
 out vec3 rel;
 out vec3 normal;
-out float skyLevel;
 flat out vec3 wSunDir;
 flat out vec3 wKeyDir;
 flat out vec3 wSunCol;
@@ -102,10 +104,12 @@ void litVertex() {
         vec3 off = mix(n, keyDir, wrap) * (0.03 + length(at) * 0.004);
         shadowClip = (shadowProjection * (shadowModelView * vec4(at + off, 1.0))).xyz;
     #endif
+    #if defined(WATER) || defined(SHADOWED)
+        skyLevel = levels.y;
+    #endif
     #ifdef WATER
         rel = at;
         normal = n;
-        skyLevel = levels.y;
         wSunDir = s;
         wKeyDir = keyDir;
         wSunCol = st.sunCol;
@@ -125,10 +129,12 @@ flat in int material;
 #ifdef SHADOWED
 in vec3 shadowClip;
 #endif
+#if defined(WATER) || defined(SHADOWED)
+in float skyLevel;
+#endif
 #ifdef WATER
 in vec3 rel;
 in vec3 normal;
-in float skyLevel;
 flat in vec3 wSunDir;
 flat in vec3 wKeyDir;
 flat in vec3 wSunCol;
@@ -200,7 +206,11 @@ vec4 litFragment() {
         albedo.rgb = mix(albedo.rgb, entityColor.rgb, entityColor.a);
     #endif
 
-    float sun = dot(key, vec3(1.0)) > 0.0 ? sunReaches() : 0.0;
+    #ifdef SHADOWED
+        float sun = (dot(key, vec3(1.0)) > 0.0 && skyLevel > 0.001) ? sunReaches() : 0.0;
+    #else
+        float sun = dot(key, vec3(1.0)) > 0.0 ? sunReaches() : 0.0;
+    #endif
     vec3 color = toLinear(albedo.rgb) * (fill + key * sun);
     float alpha = albedo.a;
 
@@ -213,8 +223,8 @@ vec4 litFragment() {
             vec3 mirrored = reflect(view, n);
             mirrored.y = abs(mirrored.y);
             float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 5.0);
-            vec3 reflected = skyRadiance(mirrored, wSunDir) * skyLevel;
-            float glint = pow(clamp(dot(mirrored, wKeyDir), 0.0, 1.0), 600.0);
+            vec3 reflected = skyLevel > 0.001 ? skyRadiance(mirrored, wSunDir) * skyLevel : vec3(0.0);
+            float glint = sun > 0.0 ? pow(clamp(dot(mirrored, wKeyDir), 0.0, 1.0), 600.0) : 0.0;
             // How much water the eye looks through to the bottom (the depth without water): clear
             // where shallow, its own colour where deep.
             float bottom = texture2D(depthtex1, gl_FragCoord.xy / vec2(viewWidth, viewHeight)).r;
