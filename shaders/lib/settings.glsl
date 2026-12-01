@@ -23,6 +23,11 @@ const bool shadowHardwareFiltering = true;
 #define GODRAYS_SAMPLES 10 // [6 10 16]
 #define BLOOM
 #define BLOOM_STRENGTH 0.08 // [0.03 0.05 0.08 0.12 0.16]
+#define BLOOM_LEVELS 5 // [2 3 4 5]
+
+// Water: animated surface waves and depth-based absorption.
+#define WATER_WAVES
+#define WATER_DEPTH
 
 // A torch or another glowing block in the hand lights around the player.
 #define HAND_LIGHT

@@ -70,7 +70,7 @@ float screenLod(float level) {
 // (a tent, without the blocks of a single read).
 vec3 bloomAt(vec2 uv) {
     vec3 sum = vec3(0.0);
-    for (int i = 1; i <= 5; i++) {
+    for (int i = 1; i <= BLOOM_LEVELS; i++) {
         float lod = screenLod(float(i));
         vec2 texel = exp2(lod) * vInvViewSize;
         sum += textureLod(colortex0, uv + texel * vec2(0.7, 0.7), lod).rgb
@@ -78,7 +78,7 @@ vec3 bloomAt(vec2 uv) {
             + textureLod(colortex0, uv + texel * vec2(0.7, -0.7), lod).rgb
             + textureLod(colortex0, uv + texel * vec2(-0.7, -0.7), lod).rgb;
     }
-    return sum / 20.0;
+    return sum / float(BLOOM_LEVELS * 4);
 }
 
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
