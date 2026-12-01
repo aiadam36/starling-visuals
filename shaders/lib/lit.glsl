@@ -203,7 +203,7 @@ vec4 litFragment() {
             vec4 under = gbufferProjectionInverse * vec4(vec3(gl_FragCoord.xy / vec2(viewWidth, viewHeight), bottom) * 2.0 - 1.0, 1.0);
             float through = bottom >= 1.0 ? 64.0 : max(length(under.xyz / under.w) - length(rel), 0.0);
             float body = clamp(1.0 - exp(-through * 0.35), 0.12, 0.92);
-            color = mix(color * 0.45, reflected, fresnel) + sunlight(s) * glint * 6.0 * sunReaches();
+            color = mix(color * 0.45, reflected, fresnel) + sunlight(s) * glint * 6.0 * sun;
             alpha = mix(body, 1.0, fresnel);
         }
     #endif
