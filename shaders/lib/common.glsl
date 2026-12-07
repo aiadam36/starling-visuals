@@ -19,6 +19,26 @@ float luma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
+float pow4(float x) {
+    float x2 = x * x;
+    return x2 * x2;
+}
+
+float pow5(float x) {
+    return pow4(x) * x;
+}
+
+float pow8(float x) {
+    float x4 = pow4(x);
+    return x4 * x4;
+}
+
+float pow32(float x) {
+    float x8 = pow8(x);
+    float x16 = x8 * x8;
+    return x16 * x16;
+}
+
 // World-space directions of the sun and of the light that casts shadows (the moon at night).
 vec3 sunDir() {
     return normalize(mat3(gbufferModelViewInverse) * sunPosition);
@@ -71,13 +91,15 @@ SkyState makeSkyState(vec3 s) {
 // The sky's radiance along a world-space direction `d`, using precomputed `SkyState`.
 vec3 skyRadianceWith(vec3 d, SkyState st) {
     float up = clamp(d.y, 0.0, 1.0);
-    float horizon = pow(1.0 - up, 5.0);
+    float horizon = pow5(1.0 - up);
     vec3 color = mix(st.zenith, st.rim, horizon);
     float toward = max(dot(d, st.s), 0.0);
+    float toward4 = pow4(toward);
+    float toward32 = pow8(toward4);
     // A low sun warms the horizon around it; a halo surrounds both the sun and the moon.
-    color += vec3(1.0, 0.38, 0.10) * st.lowSun * st.day * pow(toward, 4.0) * horizon * 2.2;
-    color += st.sunCol * (0.5 / SUN_STRENGTH) * pow(toward, 32.0);
-    color += st.moonCol * 1.2 * pow(max(dot(d, -st.s), 0.0), 32.0);
+    color += vec3(1.0, 0.38, 0.10) * st.lowSun * st.day * toward4 * horizon * 2.2;
+    color += st.sunCol * (0.5 / SUN_STRENGTH) * toward32;
+    color += st.moonCol * 1.2 * pow32(max(dot(d, -st.s), 0.0));
     // Under the horizon, hazy land as far as the horizon's colour, darker looking further down.
     color *= mix(1.0, 0.5, smoothstep(0.1, 0.7, -d.y));
     color = mix(color, vec3(luma(color) * 0.8), rainStrength * 0.85);
@@ -111,7 +133,7 @@ vec3 keyLightAt(vec3 n, float wrap, vec3 keyDir, SkyState st) {
 // readable.
 vec3 fillLightAt(vec3 n, vec2 levels, SkyState st) {
     float block = levels.x;
-    vec3 torch = vec3(1.0, 0.56, 0.26) * (pow(block, 4.0) * 1.8 + block * 0.08) * BLOCKLIGHT_STRENGTH;
+    vec3 torch = vec3(1.0, 0.56, 0.26) * (pow4(block) * 1.8 + block * 0.08) * BLOCKLIGHT_STRENGTH;
 #if defined(STARLING_NETHER)
     vec3 floorLight = vec3(0.045, 0.018, 0.006) + nightVision * 0.3;
     return torch + floorLight;

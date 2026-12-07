@@ -5,6 +5,7 @@
 #include "/lib/common.glsl"
 
 uniform mat4 gbufferProjection;
+uniform mat4 gbufferProjectionInverse;
 uniform float viewWidth;
 uniform float viewHeight;
 
@@ -14,6 +15,7 @@ noperspective out vec2 texcoord;
 flat out float vLodBase;
 flat out vec2 vInvViewSize;
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+noperspective out vec3 vViewRay;
 flat out vec2 vLightUv;
 flat out vec3 vLightViewDir;
 flat out vec3 vRayColor;
@@ -25,6 +27,8 @@ void main() {
     vLodBase = log2(viewHeight / 540.0);
     vInvViewSize = 1.0 / vec2(viewWidth, viewHeight);
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+    vec4 viewCorner = gbufferProjectionInverse * vec4(texcoord * 2.0 - 1.0, -1.0, 1.0);
+    vViewRay = viewCorner.xyz / viewCorner.w;
     vec4 clip = gbufferProjection * vec4(shadowLightPosition, 1.0);
     vLightViewDir = normalize(shadowLightPosition);
     if (clip.w > 0.0) {
@@ -52,13 +56,13 @@ noperspective in vec2 texcoord;
 flat in float vLodBase;
 flat in vec2 vInvViewSize;
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
+noperspective in vec3 vViewRay;
 flat in vec2 vLightUv;
 flat in vec3 vLightViewDir;
 flat in vec3 vRayColor;
 #endif
 
 uniform sampler2D colortex0;
-uniform mat4 gbufferProjectionInverse;
 
 // The mip level that blurs as much as level `level` would on a screen 540 pixels high, so that
 // the glow keeps its size whatever the resolution.
@@ -66,19 +70,24 @@ float screenLod(float level) {
     return max(level + vLodBase, 0.0);
 }
 
-// The scene blurred over a few sizes, each read from its mip level four times around the pixel
-// (a tent, without the blocks of a single read).
+// The scene blurred over a few sizes: 4-tap tent on the sharper lower mips, 1 bilinear tap on
+// the coarser higher mips.
 vec3 bloomAt(vec2 uv) {
     vec3 sum = vec3(0.0);
     for (int i = 1; i <= BLOOM_LEVELS; i++) {
         float lod = screenLod(float(i));
-        vec2 texel = exp2(lod) * vInvViewSize;
-        sum += textureLod(colortex0, uv + texel * vec2(0.7, 0.7), lod).rgb
-            + textureLod(colortex0, uv + texel * vec2(-0.7, 0.7), lod).rgb
-            + textureLod(colortex0, uv + texel * vec2(0.7, -0.7), lod).rgb
-            + textureLod(colortex0, uv + texel * vec2(-0.7, -0.7), lod).rgb;
+        if (i <= 2) {
+            vec2 texel = exp2(lod) * vInvViewSize;
+            sum += 0.25 * (
+                textureLod(colortex0, uv + texel * vec2(0.7, 0.7), lod).rgb
+                + textureLod(colortex0, uv + texel * vec2(-0.7, 0.7), lod).rgb
+                + textureLod(colortex0, uv + texel * vec2(0.7, -0.7), lod).rgb
+                + textureLod(colortex0, uv + texel * vec2(-0.7, -0.7), lod).rgb);
+        } else {
+            sum += textureLod(colortex0, uv, lod).rgb;
+        }
     }
-    return sum / float(BLOOM_LEVELS * 4);
+    return sum / float(BLOOM_LEVELS);
 }
 
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
@@ -87,9 +96,8 @@ vec3 bloomAt(vec2 uv) {
 // toward it and when it is low.
 vec3 raysAt(vec2 uv) {
     if (dot(vRayColor, vec3(1.0)) <= 0.0) return vec3(0.0);
-    vec4 view = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
-    float toward = max(dot(normalize(view.xyz), vLightViewDir), 0.0);
-    float forward = pow(toward, 8.0);
+    float toward = max(dot(normalize(vViewRay), vLightViewDir), 0.0);
+    float forward = pow8(toward);
     if (forward < 0.002) return vec3(0.0);
 
     float lod = screenLod(2.0);

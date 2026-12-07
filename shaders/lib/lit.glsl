@@ -228,7 +228,7 @@ vec4 litFragment() {
             #endif
             vec3 mirrored = reflect(view, n);
             mirrored.y = abs(mirrored.y);
-            float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 5.0);
+            float fresnel = 0.02 + 0.98 * pow5(1.0 - clamp(dot(-view, n), 0.0, 1.0));
             vec3 reflected = skyLevel > 0.001 ? skyRadiance(mirrored, wSunDir) * skyLevel : vec3(0.0);
             float glint = sun > 0.0 ? pow(clamp(dot(mirrored, wKeyDir), 0.0, 1.0), 600.0) : 0.0;
             #ifdef WATER_DEPTH
