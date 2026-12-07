@@ -13,6 +13,7 @@ const int colortex2Format = RGBA8;
 const bool colortex2Clear = true;
 */
 
+uniform mat4 gbufferProjectionInverse;
 uniform vec3 cameraPosition;
 uniform ivec2 eyeBrightnessSmooth;
 
@@ -23,6 +24,7 @@ const float FOG_HEIGHT = 40.0;
 #ifdef VERTEX_SHADER
 
 noperspective out vec2 texcoord;
+noperspective out vec3 vWorldRay;
 #if !defined(STARLING_NETHER) && !defined(STARLING_END)
 flat out vec3 vSunDir;
 flat out vec3 vSunCol;
@@ -41,6 +43,9 @@ flat out float vEyeSkyScale;
 void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     gl_Position = ftransform();
+    vec4 viewCorner = gbufferProjectionInverse * vec4(texcoord * 2.0 - 1.0, -1.0, 1.0);
+    vec3 viewRay = viewCorner.xyz / -viewCorner.z;
+    vWorldRay = mat3(gbufferModelViewInverse) * viewRay;
 #if !defined(STARLING_NETHER) && !defined(STARLING_END)
     SkyState st = makeSkyState(sunDir());
     vSunDir = st.s;
@@ -65,6 +70,7 @@ void main() {
 #ifdef FRAGMENT_SHADER
 
 noperspective in vec2 texcoord;
+noperspective in vec3 vWorldRay;
 #if !defined(STARLING_NETHER) && !defined(STARLING_END)
 flat in vec3 vSunDir;
 flat in vec3 vSunCol;
@@ -84,7 +90,6 @@ uniform sampler2D colortex0;
 uniform sampler2D colortex1;
 uniform sampler2D colortex2;
 uniform sampler2D depthtex0;
-uniform mat4 gbufferProjectionInverse;
 #if defined(STARLING_NETHER) || defined(STARLING_END)
 uniform vec3 fogColor;
 uniform float fogStart;
@@ -134,9 +139,7 @@ void main() {
     float depth = texture2D(depthtex0, texcoord).r;
     float sky = 1.0;
     if (depth >= 1.0) {
-        // The near plane: the far one is at infinity, where w is 0.
-        vec4 view = gbufferProjectionInverse * vec4(texcoord * 2.0 - 1.0, -1.0, 1.0);
-        vec3 dir = normalize(mat3(gbufferModelViewInverse) * (view.xyz / view.w));
+        vec3 dir = normalize(vWorldRay);
         // Nether and End have no sun disk, stars, or Overworld sky model.
 #if defined(STARLING_NETHER) || defined(STARLING_END)
         color = toLinear(fogColor);
@@ -145,8 +148,10 @@ void main() {
         color = isEyeInWater == 1 ? vWaterFogCol : overworldSky(dir, frameSkyState());
 #endif
     } else {
-        vec4 view = gbufferProjectionInverse * vec4(vec3(texcoord, depth) * 2.0 - 1.0, 1.0);
-        vec3 rel = (gbufferModelViewInverse * vec4(view.xyz / view.w, 1.0)).xyz;
+        float ndcZ = depth * 2.0 - 1.0;
+        vec2 zw = gbufferProjectionInverse[2].zw * ndcZ + gbufferProjectionInverse[3].zw;
+        float viewDistZ = -zw.x / zw.y;
+        vec3 rel = gbufferModelViewInverse[3].xyz + vWorldRay * viewDistZ;
         float dist = length(rel);
         vec3 dir = rel / max(dist, 1e-4);
         if (isEyeInWater == 1) {
