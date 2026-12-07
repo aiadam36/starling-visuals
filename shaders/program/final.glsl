@@ -97,7 +97,7 @@ vec3 bloomAt(vec2 uv) {
 vec3 raysAt(vec2 uv) {
     if (dot(vRayColor, vec3(1.0)) <= 0.0) return vec3(0.0);
     float toward = max(dot(normalize(vViewRay), vLightViewDir), 0.0);
-    float forward = pow(toward, 8.0);
+    float forward = pow8(toward);
     if (forward < 0.002) return vec3(0.0);
 
     float lod = screenLod(2.0);
