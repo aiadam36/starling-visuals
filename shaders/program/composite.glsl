@@ -9,7 +9,7 @@
 const int colortex0Format = RGBA16F;
 const int colortex1Format = RGBA8;
 const bool colortex1Clear = true;
-const int colortex2Format = RGBA16F;
+const int colortex2Format = RGBA8;
 const bool colortex2Clear = true;
 */
 
