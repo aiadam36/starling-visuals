@@ -131,7 +131,7 @@ void main() {
     #ifdef BLOOM
         color = mix(color, bloomAt(texcoord), BLOOM_STRENGTH);
     #endif
-    color = pow(tonemap(color), vec3(1.0 / 2.2));
+    color = clamp(pow(tonemap(color), vec3(1.0 / 2.2)) * BRIGHTNESS, 0.0, 1.0);
 
     /* DRAWBUFFERS:0 */
     gl_FragData[0] = vec4(color, 1.0);
