@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.2
+- Added a brightness slider to the Lighting settings
+
 ## v0.2.1
 - Improved mobile GPU performance by replacing integer `pow` calls with multiply helpers
 - Eliminated per-pixel inverse matrix multiplies in composite and final
