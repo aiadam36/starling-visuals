@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1
+- Improved mobile GPU performance by replacing integer `pow` calls with multiply helpers
+- Eliminated per-pixel inverse matrix multiplies in composite and final
+- Reduced colortex2 bandwidth and used coarser bloom taps
+
 ## v0.2.0
 - Added configurable quality presets, bloom controls, and water settings
 - Added Nether and End shader overrides, including corrected fog uniforms and disabled unused shadows
