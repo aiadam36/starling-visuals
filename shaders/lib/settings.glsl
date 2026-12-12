@@ -25,6 +25,8 @@ const bool shadowHardwareFiltering = true;
 #define BLOOM
 #define BLOOM_STRENGTH 0.08 // [0.03 0.05 0.08 0.12 0.16]
 #define BLOOM_LEVELS 5 // [2 3 4 5]
+#define DOF
+#define DOF_STRENGTH 1.0 // [0.5 0.75 1.0 1.5 2.0]
 
 // Water: animated surface waves and depth-based absorption.
 #define WATER_WAVES
