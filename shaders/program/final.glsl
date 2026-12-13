@@ -146,8 +146,8 @@ float linearDepth(float depth) {
     return -zw.x / zw.y;
 }
 
-// Depth of field using hardware mipmaps and a 6-tap Vogel disc with an early-out for in-focus
-// pixels, keeping the player's held hand sharp.
+// Depth of field using hardware mipmaps and a symmetric 6-tap hex + center kernel with an
+// early-out for in-focus pixels, keeping the player's held hand sharp.
 vec3 dofAt(vec2 uv, vec3 centerColor) {
     float dist = linearDepth(texture2D(depthtex0, uv).r);
     float focusDist = linearDepth(centerDepthSmooth);
@@ -157,21 +157,17 @@ vec3 dofAt(vec2 uv, vec3 centerColor) {
     coc *= smoothstep(0.35, 0.65, dist);
     if (coc < 0.01) return centerColor;
 
-    float radius = coc * 10.0;
-    float lod = screenLod(coc * 2.2);
-    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float baseAngle = dither * 6.2831853;
-    vec2 dir = vec2(cos(baseAngle), sin(baseAngle));
-
-    const float ca = -0.73736888;
-    const float sa = 0.67549029;
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < 6; i++) {
-        float r = sqrt((float(i) + 0.5) / 6.0) * radius;
-        sum += textureLod(colortex0, clamp(uv + dir * r * vRefPixel, 0.001, 0.999), lod).rgb;
-        dir = vec2(dir.x * ca - dir.y * sa, dir.x * sa + dir.y * ca);
-    }
-    return mix(centerColor, sum * (1.0 / 6.0), smoothstep(0.01, 0.12, coc));
+    vec2 r = coc * 6.0 * vRefPixel;
+    float lod = screenLod(coc * 2.5);
+    vec3 ring =
+        textureLod(colortex0, clamp(uv + vec2( 1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2( 0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2( 0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb;
+    vec3 blur = textureLod(colortex0, uv, lod).rgb * 0.25 + ring * 0.125;
+    return mix(centerColor, blur, smoothstep(0.01, 0.12, coc));
 }
 #endif
 
