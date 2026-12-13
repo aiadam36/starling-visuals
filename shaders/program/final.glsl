@@ -16,9 +16,6 @@ uniform vec3 previousCameraPosition;
 uniform float frameTime;
 #endif
 
-#ifdef DOF
-uniform float centerDepthSmooth;
-#endif
 #if defined(DOF) || defined(MOTION_BLUR)
 float linearDepth(float depth) {
     if (depth >= 1.0) return far;
@@ -35,7 +32,6 @@ flat out float vLodBase;
 flat out vec2 vInvViewSize;
 #ifdef DOF
 flat out vec2 vRefPixel;
-flat out float vFocusDist;
 #endif
 #ifdef MOTION_BLUR
 flat out mat4 vReprojMatrix;
@@ -55,7 +51,6 @@ void main() {
     vInvViewSize = 1.0 / vec2(viewWidth, viewHeight);
 #ifdef DOF
     vRefPixel = vInvViewSize * (viewHeight / 540.0);
-    vFocusDist = linearDepth(centerDepthSmooth);
 #endif
 #ifdef MOTION_BLUR
     vec3 camDelta = cameraPosition - previousCameraPosition;
@@ -106,7 +101,6 @@ flat in float vLodBase;
 flat in vec2 vInvViewSize;
 #ifdef DOF
 flat in vec2 vRefPixel;
-flat in float vFocusDist;
 #endif
 #ifdef MOTION_BLUR
 flat in mat4 vReprojMatrix;
@@ -122,6 +116,9 @@ flat in vec3 vRayColor;
 uniform sampler2D colortex0;
 #if defined(DOF) || defined(MOTION_BLUR)
 uniform sampler2D depthtex0;
+#endif
+#ifdef DOF
+uniform float centerDepthSmooth;
 #endif
 
 // The mip level that blurs as much as level `level` would on a screen 540 pixels high, so that
@@ -182,22 +179,26 @@ vec3 raysAt(vec2 uv) {
 #endif
 
 #ifdef DOF
-// Depth of field using hardware mipmaps and a 4-tap tent kernel with an early-out for in-focus
-// pixels, keeping the player's held hand sharp.
+// Depth of field using hardware mipmaps and a symmetric 6-tap hex + center kernel with an
+// early-out for in-focus pixels, keeping the player's held hand sharp.
 vec3 dofAt(vec2 uv, vec3 centerColor, float dist) {
-    float rawCoc = abs(dist - vFocusDist) / max(max(dist, vFocusDist), 1.0);
+    float focusDist = linearDepth(centerDepthSmooth);
+
+    float rawCoc = abs(dist - focusDist) / max(max(dist, focusDist), 1.0);
     float coc = clamp((rawCoc - 0.04) * DOF_STRENGTH, 0.0, 1.0);
     coc *= smoothstep(0.35, 0.65, dist);
     if (coc < 0.01) return centerColor;
 
-    vec2 r = coc * 4.5 * vRefPixel;
+    vec2 r = coc * 6.0 * vRefPixel;
     float lod = screenLod(coc * 2.5);
-    vec3 blur = 0.25 * (
-        textureLod(colortex0, clamp(uv + vec2( r.x,  r.y), 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2(-r.x,  r.y), 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2( r.x, -r.y), 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2(-r.x, -r.y), 0.001, 0.999), lod).rgb
-    );
+    vec3 ring =
+        textureLod(colortex0, clamp(uv + vec2( 1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2( 0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2( 0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb;
+    vec3 blur = textureLod(colortex0, uv, lod).rgb * 0.25 + ring * 0.125;
     return mix(centerColor, blur, smoothstep(0.01, 0.12, coc));
 }
 #endif
