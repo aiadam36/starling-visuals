@@ -93,7 +93,7 @@ const bool colortex0MipmapEnabled = true;
 #endif
 
 #ifdef DOF
-const float centerDepthSmoothHalflife = 1.0;
+const float centerDepthSmoothHalflife = 0.5;
 #endif
 
 noperspective in vec2 texcoord;
@@ -184,8 +184,8 @@ vec3 raysAt(vec2 uv) {
 vec3 dofAt(vec2 uv, vec3 centerColor, float dist) {
     float focusDist = linearDepth(centerDepthSmooth);
 
-    float rawCoc = abs(dist - focusDist) / max(max(dist, focusDist), 1.0);
-    float coc = clamp((rawCoc - 0.04) * DOF_STRENGTH, 0.0, 1.0);
+    float rawCoc = abs(dist - focusDist) / max(dist * focusDist, 1.0) * 8.0;
+    float coc = clamp((rawCoc - 0.06) * DOF_STRENGTH, 0.0, 1.0);
     coc *= smoothstep(0.35, 0.65, dist);
     if (coc < 0.01) return centerColor;
 
