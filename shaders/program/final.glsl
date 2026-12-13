@@ -16,6 +16,18 @@ uniform vec3 previousCameraPosition;
 uniform float frameTime;
 #endif
 
+#ifdef DOF
+uniform float centerDepthSmooth;
+#endif
+#if defined(DOF) || defined(MOTION_BLUR)
+float linearDepth(float depth) {
+    if (depth >= 1.0) return far;
+    float ndcZ = depth * 2.0 - 1.0;
+    vec2 zw = gbufferProjectionInverse[2].zw * ndcZ + gbufferProjectionInverse[3].zw;
+    return -zw.x / zw.y;
+}
+#endif
+
 #ifdef VERTEX_SHADER
 
 noperspective out vec2 texcoord;
@@ -23,6 +35,7 @@ flat out float vLodBase;
 flat out vec2 vInvViewSize;
 #ifdef DOF
 flat out vec2 vRefPixel;
+flat out float vFocusDist;
 #endif
 #ifdef MOTION_BLUR
 flat out mat4 vReprojMatrix;
@@ -42,6 +55,7 @@ void main() {
     vInvViewSize = 1.0 / vec2(viewWidth, viewHeight);
 #ifdef DOF
     vRefPixel = vInvViewSize * (viewHeight / 540.0);
+    vFocusDist = linearDepth(centerDepthSmooth);
 #endif
 #ifdef MOTION_BLUR
     vec3 camDelta = cameraPosition - previousCameraPosition;
@@ -52,7 +66,10 @@ void main() {
         camDelta.x, camDelta.y, camDelta.z, 1.0
     );
     vReprojMatrix = gbufferPreviousProjection * gbufferPreviousModelView * camTrans * gbufferModelViewInverse * gbufferProjectionInverse;
-    vMotionScale = clamp((1.0 / 60.0) / max(frameTime, 1e-4), 0.25, 2.0) * MOTION_BLUR_STRENGTH * 0.5;
+    mat4 rotDelta = vReprojMatrix - mat4(1.0);
+    bool moved = dot(camDelta, camDelta) > 1e-8
+        || dot(rotDelta[0], rotDelta[0]) + dot(rotDelta[1], rotDelta[1]) + dot(rotDelta[2], rotDelta[2]) > 1e-7;
+    vMotionScale = moved ? clamp((1.0 / 60.0) / max(frameTime, 1e-4), 0.25, 2.0) * MOTION_BLUR_STRENGTH * 0.5 : 0.0;
 #endif
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
     vec4 viewCorner = gbufferProjectionInverse * vec4(texcoord * 2.0 - 1.0, -1.0, 1.0);
@@ -89,6 +106,7 @@ flat in float vLodBase;
 flat in vec2 vInvViewSize;
 #ifdef DOF
 flat in vec2 vRefPixel;
+flat in float vFocusDist;
 #endif
 #ifdef MOTION_BLUR
 flat in mat4 vReprojMatrix;
@@ -104,9 +122,6 @@ flat in vec3 vRayColor;
 uniform sampler2D colortex0;
 #if defined(DOF) || defined(MOTION_BLUR)
 uniform sampler2D depthtex0;
-#endif
-#ifdef DOF
-uniform float centerDepthSmooth;
 #endif
 
 // The mip level that blurs as much as level `level` would on a screen 540 pixels high, so that
@@ -166,46 +181,33 @@ vec3 raysAt(vec2 uv) {
 }
 #endif
 
-#if defined(DOF) || defined(MOTION_BLUR)
-float linearDepth(float depth) {
-    if (depth >= 1.0) return far;
-    float ndcZ = depth * 2.0 - 1.0;
-    vec2 zw = gbufferProjectionInverse[2].zw * ndcZ + gbufferProjectionInverse[3].zw;
-    return -zw.x / zw.y;
-}
-#endif
-
 #ifdef DOF
-// Depth of field using hardware mipmaps and a symmetric 6-tap hex + center kernel with an
-// early-out for in-focus pixels, keeping the player's held hand sharp.
+// Depth of field using hardware mipmaps and a 4-tap tent kernel with an early-out for in-focus
+// pixels, keeping the player's held hand sharp.
 vec3 dofAt(vec2 uv, vec3 centerColor, float dist) {
-    float focusDist = linearDepth(centerDepthSmooth);
-
-    float rawCoc = abs(dist - focusDist) / max(max(dist, focusDist), 1.0);
+    float rawCoc = abs(dist - vFocusDist) / max(max(dist, vFocusDist), 1.0);
     float coc = clamp((rawCoc - 0.04) * DOF_STRENGTH, 0.0, 1.0);
     coc *= smoothstep(0.35, 0.65, dist);
     if (coc < 0.01) return centerColor;
 
-    vec2 r = coc * 6.0 * vRefPixel;
+    vec2 r = coc * 4.5 * vRefPixel;
     float lod = screenLod(coc * 2.5);
-    vec3 ring =
-        textureLod(colortex0, clamp(uv + vec2( 1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2( 0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2(-0.5,  0.8660254) * r, 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2(-1.0,  0.0      ) * r, 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2(-0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb +
-        textureLod(colortex0, clamp(uv + vec2( 0.5, -0.8660254) * r, 0.001, 0.999), lod).rgb;
-    vec3 blur = textureLod(colortex0, uv, lod).rgb * 0.25 + ring * 0.125;
+    vec3 blur = 0.25 * (
+        textureLod(colortex0, clamp(uv + vec2( r.x,  r.y), 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-r.x,  r.y), 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2( r.x, -r.y), 0.001, 0.999), lod).rgb +
+        textureLod(colortex0, clamp(uv + vec2(-r.x, -r.y), 0.001, 0.999), lod).rgb
+    );
     return mix(centerColor, blur, smoothstep(0.01, 0.12, coc));
 }
 #endif
 
 #ifdef MOTION_BLUR
-// Screen-space velocity motion blur using a precomputed vertex-shader reprojection matrix,
-// keeping the player's held hand sharp and skipping stationary pixels.
+// Screen-space velocity motion blur using a precomputed vertex-shader reprojection matrix and
+// mipmapped taps, keeping the player's held hand sharp and skipping stationary frames/pixels.
 vec3 motionBlurAt(vec2 uv, vec3 centerColor, float depth, float dist) {
+    if (vMotionScale <= 0.0 || dist <= 0.35) return centerColor;
     float handMask = smoothstep(0.35, 0.65, dist);
-    if (handMask <= 0.0) return centerColor;
 
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec4 prevClip = vReprojMatrix * clip;
@@ -217,12 +219,10 @@ vec3 motionBlurAt(vec2 uv, vec3 centerColor, float depth, float dist) {
     if (speed < 0.0015) return centerColor;
 
     vel *= min(speed, 0.04) / speed;
-    vec3 sum = centerColor;
-    sum += texture2D(colortex0, clamp(uv - vel * 0.25, 0.001, 0.999)).rgb;
-    sum += texture2D(colortex0, clamp(uv - vel * 0.50, 0.001, 0.999)).rgb;
-    sum += texture2D(colortex0, clamp(uv - vel * 0.75, 0.001, 0.999)).rgb;
-    sum += texture2D(colortex0, clamp(uv - vel,        0.001, 0.999)).rgb;
-    return sum * 0.2;
+    float lod = screenLod(clamp(speed * 50.0, 0.5, 1.5));
+    vec3 t1 = textureLod(colortex0, clamp(uv - vel * 0.5, 0.001, 0.999), lod).rgb;
+    vec3 t2 = textureLod(colortex0, clamp(uv - vel,       0.001, 0.999), lod).rgb;
+    return (centerColor + t1 + t2) * (1.0 / 3.0);
 }
 #endif
 
