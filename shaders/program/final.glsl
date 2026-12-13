@@ -8,6 +8,13 @@ uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
 uniform float viewWidth;
 uniform float viewHeight;
+#ifdef MOTION_BLUR
+uniform mat4 gbufferPreviousProjection;
+uniform mat4 gbufferPreviousModelView;
+uniform vec3 cameraPosition;
+uniform vec3 previousCameraPosition;
+uniform float frameTime;
+#endif
 
 #ifdef VERTEX_SHADER
 
@@ -16,6 +23,10 @@ flat out float vLodBase;
 flat out vec2 vInvViewSize;
 #ifdef DOF
 flat out vec2 vRefPixel;
+#endif
+#ifdef MOTION_BLUR
+flat out mat4 vReprojMatrix;
+flat out float vMotionScale;
 #endif
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
 noperspective out vec3 vViewRay;
@@ -31,6 +42,17 @@ void main() {
     vInvViewSize = 1.0 / vec2(viewWidth, viewHeight);
 #ifdef DOF
     vRefPixel = vInvViewSize * (viewHeight / 540.0);
+#endif
+#ifdef MOTION_BLUR
+    vec3 camDelta = cameraPosition - previousCameraPosition;
+    mat4 camTrans = mat4(
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        camDelta.x, camDelta.y, camDelta.z, 1.0
+    );
+    vReprojMatrix = gbufferPreviousProjection * gbufferPreviousModelView * camTrans * gbufferModelViewInverse * gbufferProjectionInverse;
+    vMotionScale = clamp((1.0 / 60.0) / max(frameTime, 1e-4), 0.25, 2.0) * MOTION_BLUR_STRENGTH * 0.5;
 #endif
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
     vec4 viewCorner = gbufferProjectionInverse * vec4(texcoord * 2.0 - 1.0, -1.0, 1.0);
@@ -54,7 +76,7 @@ void main() {
 
 #ifdef FRAGMENT_SHADER
 
-#if defined BLOOM || defined GODRAYS || defined DOF
+#if defined BLOOM || defined GODRAYS || defined DOF || defined MOTION_BLUR
 const bool colortex0MipmapEnabled = true;
 #endif
 
@@ -68,6 +90,10 @@ flat in vec2 vInvViewSize;
 #ifdef DOF
 flat in vec2 vRefPixel;
 #endif
+#ifdef MOTION_BLUR
+flat in mat4 vReprojMatrix;
+flat in float vMotionScale;
+#endif
 #if defined(GODRAYS) && !defined(STARLING_NETHER) && !defined(STARLING_END)
 noperspective in vec3 vViewRay;
 flat in vec2 vLightUv;
@@ -76,8 +102,10 @@ flat in vec3 vRayColor;
 #endif
 
 uniform sampler2D colortex0;
-#ifdef DOF
+#if defined(DOF) || defined(MOTION_BLUR)
 uniform sampler2D depthtex0;
+#endif
+#ifdef DOF
 uniform float centerDepthSmooth;
 #endif
 
@@ -138,18 +166,19 @@ vec3 raysAt(vec2 uv) {
 }
 #endif
 
-#ifdef DOF
+#if defined(DOF) || defined(MOTION_BLUR)
 float linearDepth(float depth) {
     if (depth >= 1.0) return far;
     float ndcZ = depth * 2.0 - 1.0;
     vec2 zw = gbufferProjectionInverse[2].zw * ndcZ + gbufferProjectionInverse[3].zw;
     return -zw.x / zw.y;
 }
+#endif
 
+#ifdef DOF
 // Depth of field using hardware mipmaps and a symmetric 6-tap hex + center kernel with an
 // early-out for in-focus pixels, keeping the player's held hand sharp.
-vec3 dofAt(vec2 uv, vec3 centerColor) {
-    float dist = linearDepth(texture2D(depthtex0, uv).r);
+vec3 dofAt(vec2 uv, vec3 centerColor, float dist) {
     float focusDist = linearDepth(centerDepthSmooth);
 
     float rawCoc = abs(dist - focusDist) / max(max(dist, focusDist), 1.0);
@@ -171,10 +200,43 @@ vec3 dofAt(vec2 uv, vec3 centerColor) {
 }
 #endif
 
+#ifdef MOTION_BLUR
+// Screen-space velocity motion blur using a precomputed vertex-shader reprojection matrix,
+// keeping the player's held hand sharp and skipping stationary pixels.
+vec3 motionBlurAt(vec2 uv, vec3 centerColor, float depth, float dist) {
+    float handMask = smoothstep(0.35, 0.65, dist);
+    if (handMask <= 0.0) return centerColor;
+
+    vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec4 prevClip = vReprojMatrix * clip;
+    if (prevClip.w <= 0.0) return centerColor;
+
+    vec2 prevUv = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+    vec2 vel = (uv - prevUv) * vMotionScale * handMask;
+    float speed = length(vel);
+    if (speed < 0.0015) return centerColor;
+
+    vel *= min(speed, 0.04) / speed;
+    vec3 sum = centerColor;
+    sum += texture2D(colortex0, clamp(uv - vel * 0.25, 0.001, 0.999)).rgb;
+    sum += texture2D(colortex0, clamp(uv - vel * 0.50, 0.001, 0.999)).rgb;
+    sum += texture2D(colortex0, clamp(uv - vel * 0.75, 0.001, 0.999)).rgb;
+    sum += texture2D(colortex0, clamp(uv - vel,        0.001, 0.999)).rgb;
+    return sum * 0.2;
+}
+#endif
+
 void main() {
     vec3 color = texture2D(colortex0, texcoord).rgb;
+    #if defined(DOF) || defined(MOTION_BLUR)
+        float depth = texture2D(depthtex0, texcoord).r;
+        float dist = linearDepth(depth);
+    #endif
     #ifdef DOF
-        color = dofAt(texcoord, color);
+        color = dofAt(texcoord, color, dist);
+    #endif
+    #ifdef MOTION_BLUR
+        color = motionBlurAt(texcoord, color, depth, dist);
     #endif
     #ifdef GODRAYS
 #if !defined(STARLING_NETHER) && !defined(STARLING_END)
