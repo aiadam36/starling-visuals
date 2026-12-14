@@ -182,10 +182,15 @@ vec3 raysAt(vec2 uv) {
 // Depth of field using hardware mipmaps and a symmetric 6-tap hex + center kernel with an
 // early-out for in-focus pixels, keeping the player's held hand sharp.
 vec3 dofAt(vec2 uv, vec3 centerColor, float dist) {
-    float focusDist = linearDepth(centerDepthSmooth);
+    // The sky stays sharp, and the focus is kept within 2..48 blocks so that looking at the
+    // horizon (or at the sky) doesn't throw the whole foreground out of focus.
+    if (dist >= far) return centerColor;
+    float focusDist = clamp(linearDepth(centerDepthSmooth), 2.0, 48.0);
 
-    float rawCoc = abs(dist - focusDist) / max(dist * focusDist, 1.0) * 8.0;
-    float coc = clamp((rawCoc - 0.06) * DOF_STRENGTH, 0.0, 1.0);
+    // Blur follows the difference in 1/distance (as a lens does), with a dead zone around the
+    // focus where everything stays sharp, and a cap so the blur never gets huge.
+    float rawCoc = abs(1.0 / dist - 1.0 / focusDist);
+    float coc = clamp((rawCoc - 0.06) * 2.5 * DOF_STRENGTH, 0.0, 0.5);
     coc *= smoothstep(0.35, 0.65, dist);
     if (coc < 0.01) return centerColor;
 
