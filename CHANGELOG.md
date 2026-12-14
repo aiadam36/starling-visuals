@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.3
+- Added motion blur
+- Added depth of field
+- Added shader option labels and tooltips
+
 ## v0.2.2
 - Added a brightness slider to the Lighting settings
 
