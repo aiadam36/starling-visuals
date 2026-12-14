@@ -1,3 +1,62 @@
 profile.LOW=Low
 profile.MEDIUM=Medium
 profile.HIGH=High
+
+screen.Shadows=Shadows
+screen.Atmosphere=Atmosphere
+screen.Water=Water
+screen.Lighting=Lighting
+
+option.SHADOWS=Shadows
+option.SHADOWS.comment=Sun and moon shadows. The biggest cost on weaker phones; turn it off first if it runs slowly.
+option.shadowMapResolution=Shadow Resolution
+option.shadowMapResolution.comment=Sharpness of shadows. Higher is crisper but slower.
+option.shadowDistance=Shadow Distance
+option.shadowDistance.comment=How far from you shadows are drawn, in blocks.
+option.SHADOW_FILTER=Shadow Filter
+option.SHADOW_FILTER.comment=1: hard edges, fastest. 4: soft edges that shimmer less.
+value.SHADOW_FILTER.1=Fast
+value.SHADOW_FILTER.4=Soft
+option.SHADOW_SOFTNESS=Shadow Softness
+option.SHADOW_SOFTNESS.comment=How blurry soft shadow edges are. Only used with the Soft filter.
+option.SHADOW_DISTORTION=Shadow Focus
+option.SHADOW_DISTORTION.comment=Gives more shadow detail near you and less far away. Higher is sharper nearby.
+
+option.FOG_DENSITY=Haze Density
+option.FOG_DENSITY.comment=Thickness of the atmospheric haze. 0 turns it off.
+option.GODRAYS=Sun Rays
+option.GODRAYS.comment=Beams of light through the air when looking toward the sun or moon.
+option.GODRAYS_STRENGTH=Sun Ray Strength
+option.GODRAYS_SAMPLES=Sun Ray Quality
+option.GODRAYS_SAMPLES.comment=Samples per pixel. Higher is smoother but slower.
+option.BLOOM=Bloom
+option.BLOOM.comment=Soft glow around bright things.
+option.BLOOM_STRENGTH=Bloom Strength
+option.BLOOM_LEVELS=Bloom Size
+option.BLOOM_LEVELS.comment=Higher makes a wider, softer glow at a small cost.
+option.DOF=Depth of Field
+option.DOF.comment=Blurs things far from where you are looking. Looks best in screenshots; turn it off for gameplay clarity.
+option.DOF_STRENGTH=Depth of Field Strength
+option.MOTION_BLUR=Motion Blur
+option.MOTION_BLUR.comment=Smears the screen while you turn or move.
+option.MOTION_BLUR_STRENGTH=Motion Blur Strength
+
+option.WATER_WAVES=Water Waves
+option.WATER_WAVES.comment=Animated ripples on the water surface.
+option.WATER_DEPTH=Water Depth
+option.WATER_DEPTH.comment=Water is clear where shallow and darker and more opaque where deep.
+
+option.SUN_STRENGTH=Sun Strength
+option.SUN_STRENGTH.comment=Brightness of direct sunlight.
+option.SKY_BRIGHTNESS=Sky Brightness
+option.SKY_BRIGHTNESS.comment=Brightness of the sky and of the light it casts on shaded areas.
+option.BLOCKLIGHT_STRENGTH=Torch Light
+option.BLOCKLIGHT_STRENGTH.comment=Strength of light from torches and other glowing blocks.
+option.HAND_LIGHT=Held Light
+option.HAND_LIGHT.comment=A torch, lantern or other glowing item in your hand lights up what is around you.
+option.EXPOSURE=Exposure
+option.EXPOSURE.comment=Overall light level before the film curve. Lower is darker with more contrast.
+option.BRIGHTNESS=Brightness
+option.BRIGHTNESS.comment=Final brightness of the whole image.
+option.SATURATION=Saturation
+option.SATURATION.comment=Color intensity. 1.0 is neutral.
